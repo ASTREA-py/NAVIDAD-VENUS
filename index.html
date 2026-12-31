@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="es-PY">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e5007d">
+  <title>Cuenta regresiva · Año Nuevo 2027</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --background: #e5007d;
+      --foreground: #ffffff;
+      --accent: #ffffff;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body {
+      background: var(--background);
+      color: var(--foreground);
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    main {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 3vw;
+    }
+
+    #countdown {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: .055em;
+      font-size: min(18vw, 40vh);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums lining-nums;
+      font-feature-settings: "tnum", "lnum";
+      line-height: 1;
+      white-space: nowrap;
+      user-select: none;
+      letter-spacing: -.055em;
+    }
+
+    .pair {
+      display: inline-block;
+      width: 1.13em;
+      text-align: center;
+    }
+
+    .colon {
+      display: inline-block;
+      width: .30em;
+      text-align: center;
+      letter-spacing: 0;
+    }
+
+    .controls {
+      position: fixed;
+      right: max(16px, env(safe-area-inset-right));
+      bottom: max(16px, env(safe-area-inset-bottom));
+      left: max(16px, env(safe-area-inset-left));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 13px;
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, .65);
+      border-radius: 8px;
+      padding: 10px 14px;
+      background: rgba(0, 0, 0, .18);
+      color: #ffffff;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    button:hover, button:focus-visible {
+      border-color: var(--accent);
+      color: var(--foreground);
+      outline: none;
+    }
+
+    #message {
+      width: 100%;
+      margin: 0 0 3px;
+      color: #ffffff;
+      text-align: center;
+      line-height: 1.4;
+    }
+
+    html:fullscreen .controls,
+    html:-webkit-full-screen .controls,
+    html.is-fullscreen .controls { display: none; }
+
+    html:fullscreen, html:-webkit-full-screen, html.is-fullscreen {
+      cursor: none;
+    }
+
+    @media (max-width: 460px) {
+      .controls { gap: 6px; }
+      button { padding: 8px 10px; font-size: 12px; }
+      #message { font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div id="countdown" role="timer" aria-live="off" aria-label="Cuenta regresiva">
+      <span class="pair" id="hh">00</span><span class="colon">:</span><span class="pair" id="mm">00</span><span class="colon">:</span><span class="pair" id="ss">00</span>
+    </div>
+  </main>
+
+  <nav class="controls" aria-label="Controles del contador">
+    <p id="message">En vivo · Paraguay · Medianoche del 1 de enero de 2027</p>
+    <button type="button" id="fullscreen" title="Atajo: F">Pantalla completa</button>
+  </nav>
+
+  <script>
+    (() => {
+      "use strict";
+
+      // Medianoche en Paraguay: 1 de enero de 2027 a las 00:00 (UTC-03:00).
+      // El desfase explícito hace que el contador funcione en cualquier zona horaria.
+      const LIVE_TARGET = Date.parse("2027-01-01T00:00:00-03:00");
+
+      const root = document.documentElement;
+      const display = document.getElementById("countdown");
+      const hh = document.getElementById("hh");
+      const mm = document.getElementById("mm");
+      const ss = document.getElementById("ss");
+      const full = document.getElementById("fullscreen");
+      const message = document.getElementById("message");
+      let wakeLock = null;
+
+      function formatRemaining(deadline, now) {
+        const total = Math.max(0, Math.ceil((deadline - now) / 1000));
+        const pad = n => String(n).padStart(2, "0");
+        return [pad(Math.floor(total / 3600)), pad(Math.floor(total / 60) % 60), pad(total % 60)];
+      }
+
+      function tick() {
+        // Se calcula desde la hora absoluta en cada actualización, no se resta
+        // un segundo acumulativamente. Esto evita desvíos por pestañas inactivas.
+        const [h, m, s] = formatRemaining(LIVE_TARGET, Date.now());
+        if (hh.textContent !== h) hh.textContent = h;
+        if (mm.textContent !== m) mm.textContent = m;
+        if (ss.textContent !== s) ss.textContent = s;
+        const label = `${h} horas, ${m} minutos, ${s} segundos`;
+        if (display.getAttribute("aria-label") !== label) display.setAttribute("aria-label", label);
+      }
+
+      function isFullscreen() {
+        return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      }
+
+      async function acquireWakeLock() {
+        // Cuando el navegador lo permite, evita que la pantalla se suspenda.
+        if (!isFullscreen() || !("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+        if (wakeLock && !wakeLock.released) return;
+        try {
+          wakeLock = await navigator.wakeLock.request("screen");
+        } catch (_) {
+          // El contador sigue funcionando aunque el navegador no permita esta función.
+        }
+      }
+
+      async function syncFullscreen() {
+        const active = isFullscreen();
+        root.classList.toggle("is-fullscreen", active);
+        if (active) {
+          await acquireWakeLock();
+        } else if (wakeLock) {
+          try { await wakeLock.release(); } catch (_) {}
+          wakeLock = null;
+        }
+      }
+
+      async function toggleFullscreen() {
+        try {
+          if (isFullscreen()) {
+            const exit = document.exitFullscreen || document.webkitExitFullscreen;
+            if (exit) await exit.call(document);
+          } else {
+            const enter = root.requestFullscreen || root.webkitRequestFullscreen;
+            if (!enter) throw new Error("Pantalla completa no disponible");
+            await enter.call(root);
+          }
+        } catch (_) {
+          message.textContent = "El navegador no permite pantalla completa. Probá con F11.";
+        }
+      }
+
+      full.addEventListener("click", toggleFullscreen);
+      document.addEventListener("fullscreenchange", syncFullscreen);
+      document.addEventListener("webkitfullscreenchange", syncFullscreen);
+      document.addEventListener("visibilitychange", () => {
+        tick();
+        if (document.visibilityState === "visible") acquireWakeLock();
+      });
+      document.addEventListener("keydown", event => {
+        if (!event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey &&
+            !event.shiftKey && event.key.toLowerCase() === "f") {
+          event.preventDefault();
+          toggleFullscreen();
+        }
+      });
+
+      tick();
+      window.setInterval(tick, 100);
+      window.addEventListener("pageshow", tick);
+    })();
+  </script>
+</body>
+</html>
