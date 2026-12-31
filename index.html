@@ -44,6 +44,38 @@
       letter-spacing: -.055em;
     }
 
+    #countdown[hidden], #greeting[hidden] { display: none; }
+
+    #countdown.pulse {
+      animation: heartbeat 0.9s cubic-bezier(.22, .61, .36, 1) both;
+    }
+
+    @keyframes heartbeat {
+      0%, 100% { transform: scale(1); }
+      23% { transform: scale(1.11); }
+      45% { transform: scale(1); }
+      60% { transform: scale(1.045); }
+      82% { transform: scale(1); }
+    }
+
+    #greeting {
+      font-size: min(14vw, 32vh);
+      font-weight: 700;
+      line-height: 1;
+      text-align: center;
+      letter-spacing: -.055em;
+      white-space: nowrap;
+      user-select: none;
+      animation: celebrate 850ms cubic-bezier(.22, .61, .36, 1) both;
+    }
+
+    @keyframes celebrate {
+      0% { transform: scale(.58); opacity: 0; }
+      42% { transform: scale(1.07); opacity: 1; }
+      68% { transform: scale(.98); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
     .pair {
       display: inline-block;
       width: 1.13em;
@@ -115,6 +147,7 @@
     <div id="countdown" role="timer" aria-live="off" aria-label="Cuenta regresiva">
       <span class="pair" id="hh">00</span><span class="colon">:</span><span class="pair" id="mm">00</span><span class="colon">:</span><span class="pair" id="ss">00</span>
     </div>
+    <div id="greeting" role="status" hidden>¡Feliz 2027!</div>
   </main>
 
   <nav class="controls" aria-label="Controles del contador">
@@ -132,15 +165,16 @@
 
       const root = document.documentElement;
       const display = document.getElementById("countdown");
+      const greeting = document.getElementById("greeting");
       const hh = document.getElementById("hh");
       const mm = document.getElementById("mm");
       const ss = document.getElementById("ss");
       const full = document.getElementById("fullscreen");
       const message = document.getElementById("message");
       let wakeLock = null;
+      let lastTotal = null;
 
-      function formatRemaining(deadline, now) {
-        const total = Math.max(0, Math.ceil((deadline - now) / 1000));
+      function formatRemaining(total) {
         const pad = n => String(n).padStart(2, "0");
         return [pad(Math.floor(total / 3600)), pad(Math.floor(total / 60) % 60), pad(total % 60)];
       }
@@ -148,12 +182,32 @@
       function tick() {
         // Se calcula desde la hora absoluta en cada actualización, no se resta
         // un segundo acumulativamente. Esto evita desvíos por pestañas inactivas.
-        const [h, m, s] = formatRemaining(LIVE_TARGET, Date.now());
+        const total = Math.max(0, Math.ceil((LIVE_TARGET - Date.now()) / 1000));
+        if (total === lastTotal) return;
+        lastTotal = total;
+
+        if (total === 0) {
+          display.classList.remove("pulse");
+          display.hidden = true;
+          greeting.hidden = false;
+          return;
+        }
+
+        greeting.hidden = true;
+        display.hidden = false;
+        const [h, m, s] = formatRemaining(total);
         if (hh.textContent !== h) hh.textContent = h;
         if (mm.textContent !== m) mm.textContent = m;
         if (ss.textContent !== s) ss.textContent = s;
         const label = `${h} horas, ${m} minutos, ${s} segundos`;
         if (display.getAttribute("aria-label") !== label) display.setAttribute("aria-label", label);
+
+        // Reinicia el latido solo cuando cambia el segundo visible.
+        display.classList.remove("pulse");
+        if (total <= 30) {
+          void display.offsetWidth;
+          display.classList.add("pulse");
+        }
       }
 
       function isFullscreen() {
@@ -213,7 +267,7 @@
       });
 
       tick();
-      window.setInterval(tick, 100);
+      window.setInterval(tick, 50);
       window.addEventListener("pageshow", tick);
     })();
   </script>
